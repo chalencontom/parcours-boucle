@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f5e3b">
+  <title>Parcours – générateur de boucles</title>
+  <link rel="stylesheet" href="lib/leaflet/leaflet.css">
+  <!-- « ?v=9 » : numéro de version, à augmenter à chaque mise à jour pour forcer le rechargement -->
+  <link rel="stylesheet" href="style.css?v=9">
+</head>
+<body>
+  <!-- Carte en plein écran -->
+  <main id="carte"></main>
+
+  <!-- Barre de recherche flottante, en haut de la carte -->
+  <div class="haut">
+    <form id="recherche" class="barre-recherche" role="search">
+      <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="adresse" type="search" placeholder="Où pars-tu ?" enterkeyhint="search" autocomplete="off" aria-label="Adresse ou lieu de départ">
+      <button type="button" id="ma-position" class="bouton-icone" aria-label="Partir de ma position" title="Ma position">
+        <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+      </button>
+      <button type="button" id="ouvrir-reglages" class="bouton-icone" aria-label="Réglages" title="Réglages">
+        <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
+    </form>
+    <ul id="resultats-adresse" class="resultats-adresse" hidden></ul>
+  </div>
+
+  <!-- Panneau du bas : réglages de la boucle et résultat -->
+  <section class="panneau">
+    <p id="depart-info" class="depart">Choisis ton départ</p>
+
+    <div class="sports" role="radiogroup" aria-label="Sport">
+      <label><input type="radio" name="sport" value="course" checked><span>Course</span></label>
+      <label><input type="radio" name="sport" value="route"><span>Vélo route</span></label>
+      <label><input type="radio" name="sport" value="gravel"><span>Gravel</span></label>
+    </div>
+
+    <div class="distance">
+      <label for="distance">Distance</label>
+      <output id="distance-valeur" for="distance">10 km</output>
+      <input id="distance" type="range" min="2" max="100" step="1" value="10">
+    </div>
+
+    <button id="generer" class="principal">
+      <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>
+      <span id="generer-texte">Générer une boucle</span>
+    </button>
+
+    <p id="resultat" class="message" aria-live="polite"></p>
+
+    <!-- Résultat : chiffres clés, export et profil (affiché après un calcul) -->
+    <div id="bilan" class="bilan" hidden>
+      <div class="chiffres">
+        <div><strong id="bilan-km">–</strong><span>km</span></div>
+        <div><strong id="bilan-deniv">–</strong><span>m D+</span></div>
+        <button id="exporter" class="secondaire" title="Télécharger le fichier GPX">
+          <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+          GPX
+        </button>
+      </div>
+      <div id="profil" class="profil">
+        <svg id="profil-svg" role="img" aria-label="Profil d'altitude"></svg>
+        <p id="profil-info" class="profil-info">Glisse le doigt sur le profil</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Fenêtre des réglages : clé OpenRouteService (gardée dans le navigateur, jamais sur GitHub) -->
+  <dialog id="reglages">
+    <form method="dialog" class="reglages-contenu">
+      <h2>Réglages</h2>
+      <label for="cle">Clé OpenRouteService</label>
+      <input id="cle" type="password" placeholder="Colle ta clé ici" autocomplete="off">
+      <p id="etat-cle" class="aide"></p>
+      <div class="reglages-actions">
+        <button value="annuler" class="secondaire">Fermer</button>
+        <button id="enregistrer-cle" value="enregistrer" class="principal">Enregistrer</button>
+      </div>
+      <p class="aide version">Version 9</p>
+    </form>
+  </dialog>
+
+  <script src="lib/leaflet/leaflet.js"></script>
+  <script src="app.js?v=9"></script>
+</body>
+</html>
