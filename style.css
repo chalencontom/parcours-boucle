@@ -417,3 +417,76 @@ dialog::backdrop {
   text-align: center;
   color: #9aa09c;
 }
+
+/* --- Comparaison avec l'historique --- */
+.nouveaute {
+  align-self: flex-start;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--vert-clair);
+  color: var(--vert);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.nouveaute.connu {
+  background: #fdf0e6;
+  color: #8a3a0a;
+}
+
+/* --- Fenêtre « Mes parcours » --- */
+.liste-parcours {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.liste-parcours li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--bord);
+}
+
+.liste-parcours li:last-child {
+  border-bottom: 0;
+}
+
+.liste-parcours .vide {
+  padding: 12px 0;
+  color: var(--texte-doux);
+  font-size: 0.9rem;
+}
+
+.parcours {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 4px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--texte);
+}
+
+.parcours strong {
+  font-size: 0.95rem;
+}
+
+.parcours span {
+  font-size: 0.8rem;
+  color: var(--texte-doux);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bouton-icone.actif svg {
+  fill: #e8a33d;
+  stroke: #b8791a;
+}

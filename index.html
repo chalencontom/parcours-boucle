@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#1f5e3b">
   <title>Parcours – générateur de boucles</title>
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
-  <!-- « ?v=9 » : numéro de version, à augmenter à chaque mise à jour pour forcer le rechargement -->
-  <link rel="stylesheet" href="style.css?v=9">
+  <!-- « ?v=10 » : numéro de version, à augmenter à chaque mise à jour pour forcer le rechargement -->
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <!-- Carte en plein écran -->
@@ -20,6 +20,9 @@
       <input id="adresse" type="search" placeholder="Où pars-tu ?" enterkeyhint="search" autocomplete="off" aria-label="Adresse ou lieu de départ">
       <button type="button" id="ma-position" class="bouton-icone" aria-label="Partir de ma position" title="Ma position">
         <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+      </button>
+      <button type="button" id="ouvrir-historique" class="bouton-icone" aria-label="Mes parcours" title="Mes parcours">
+        <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
       </button>
       <button type="button" id="ouvrir-reglages" class="bouton-icone" aria-label="Réglages" title="Réglages">
         <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
@@ -61,6 +64,7 @@
           GPX
         </button>
       </div>
+      <p id="bilan-nouveaute" class="nouveaute" hidden></p>
       <div id="profil" class="profil">
         <svg id="profil-svg" role="img" aria-label="Profil d'altitude"></svg>
         <p id="profil-info" class="profil-info">Glisse le doigt sur le profil</p>
@@ -79,11 +83,22 @@
         <button value="annuler" class="secondaire">Fermer</button>
         <button id="enregistrer-cle" value="enregistrer" class="principal">Enregistrer</button>
       </div>
-      <p class="aide version">Version 9</p>
+      <p class="aide version">Version 10</p>
     </form>
   </dialog>
 
+  <!-- Fenêtre « Mes parcours » : historique gardé dans le navigateur -->
+  <dialog id="historique">
+    <div class="reglages-contenu">
+      <h2>Mes parcours</h2>
+      <ul id="liste-parcours" class="liste-parcours"></ul>
+      <form method="dialog" class="reglages-actions">
+        <button class="secondaire">Fermer</button>
+      </form>
+    </div>
+  </dialog>
+
   <script src="lib/leaflet/leaflet.js"></script>
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

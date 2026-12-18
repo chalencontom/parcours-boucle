@@ -42,6 +42,7 @@ const boutonExporter = document.getElementById('exporter');
 const fenetreReglages = document.getElementById('reglages');
 const champCle = document.getElementById('cle');
 const etatCle = document.getElementById('etat-cle');
+const zoneNouveaute = document.getElementById('bilan-nouveaute');
 
 function afficherMessage(texte, estErreur = false) {
   zoneMessage.textContent = texte;
@@ -69,7 +70,10 @@ const depart = L.marker(departInitial, { draggable: true }).addTo(carte);
 depart.bindTooltip('Départ');
 
 // Affiche le départ : nom du lieu s'il est connu, sinon coordonnées
+let nomDepart = null; // nom du lieu de départ, gardé avec les parcours enregistrés
+
 function afficherDepart(position, nom) {
+  nomDepart = nom || null;
   infoDepart.textContent = nom
     ? `Départ : ${nom}`
     : `Départ : ${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}`;
@@ -309,6 +313,40 @@ function formaterKm(metres) {
   return (metres / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 }
 
+// Affiche une boucle (nouvelle ou tirée de l'historique) : tracé, chiffres, profil
+function afficherBoucle(boucle) {
+  if (traceBoucle) traceBoucle.remove();
+  traceBoucle = L.polyline(boucle.points.map(([lng, lat]) => [lat, lng]), {
+    color: COULEUR_TRACE, weight: 5, opacity: 0.85,
+    attribution: '&copy; <a href="https://openrouteservice.org/">openrouteservice</a>'
+  }).addTo(carte);
+
+  document.getElementById('bilan-km').textContent = formaterKm(boucle.distance);
+  document.getElementById('bilan-deniv').textContent = boucle.deniv;
+  zoneBilan.hidden = false;
+  dessinerProfil(boucle.points, boucle.distance);
+
+  // Comparaison avec les parcours déjà faits
+  const dejaFait = pourcentageDejaFait(boucle.points, boucle.id);
+  zoneNouveaute.hidden = dejaFait === null;
+  if (dejaFait !== null) {
+    zoneNouveaute.textContent = dejaFait < 10 ? 'Parcours nouveau' : `Déjà parcouru à ${dejaFait} %`;
+    zoneNouveaute.classList.toggle('connu', dejaFait >= 10);
+  }
+
+  // Le bilan prend de la place : la carte recalcule sa taille, puis zoome sur la boucle
+  // (marge en haut pour ne pas passer sous la barre de recherche)
+  carte.invalidateSize();
+  // Sur grand écran, le panneau flotte à gauche : on décale la boucle vers la droite
+  const grandEcran = window.matchMedia('(min-width: 700px)').matches;
+  carte.fitBounds(traceBoucle.getBounds(), {
+    paddingTopLeft: [grandEcran ? 420 : 20, 80],
+    paddingBottomRight: [20, 40]
+  });
+
+  boucleActuelle = boucle;
+}
+
 boutonGenerer.addEventListener('click', async () => {
   const cle = localStorage.getItem(CLE_STOCKAGE);
   if (!cle) {
@@ -332,34 +370,17 @@ boutonGenerer.addEventListener('click', async () => {
       graine: nouvelleGraine()
     });
 
-    // On remplace l'ancienne boucle par la nouvelle
-    if (traceBoucle) traceBoucle.remove();
-    traceBoucle = L.geoJSON(donnees, {
-      style: { color: COULEUR_TRACE, weight: 5, opacity: 0.85 },
-      attribution: '&copy; <a href="https://openrouteservice.org/">openrouteservice</a>'
-    }).addTo(carte);
-
     // Distance réelle (dans « summary ») et dénivelé positif (« ascent », à côté)
     const infos = donnees.features[0].properties;
-    const coordonnees = donnees.features[0].geometry.coordinates; // [longitude, latitude, altitude]
-    document.getElementById('bilan-km').textContent = formaterKm(infos.summary.distance);
-    document.getElementById('bilan-deniv').textContent = Math.round(infos.ascent ?? 0);
-    afficherMessage('');
-    zoneBilan.hidden = false;
-    dessinerProfil(coordonnees, infos.summary.distance);
-
-    // Le bilan prend de la place : la carte recalcule sa taille, puis zoome sur la boucle
-    // (marge en haut pour ne pas passer sous la barre de recherche)
-    carte.invalidateSize();
-    // Sur grand écran, le panneau flotte à gauche : on décale la boucle vers la droite
-    const grandEcran = window.matchMedia('(min-width: 700px)').matches;
-    carte.fitBounds(traceBoucle.getBounds(), {
-      paddingTopLeft: [grandEcran ? 420 : 20, 80],
-      paddingBottomRight: [20, 40]
+    afficherBoucle({
+      sport,
+      distance: infos.summary.distance,
+      deniv: Math.round(infos.ascent ?? 0),
+      depart: nomDepart,
+      points: donnees.features[0].geometry.coordinates // [longitude, latitude, altitude]
     });
-
+    afficherMessage('');
     texteGenerer.textContent = 'Une autre boucle';
-    boucleActuelle = { sport, km: Math.round(infos.summary.distance / 1000), points: coordonnees };
   } catch (erreur) {
     // Erreur réseau (pas de connexion) ou erreur du service
     const texte = erreur instanceof TypeError
@@ -402,7 +423,8 @@ ${lignes.join('\n')}
 
 boutonExporter.addEventListener('click', () => {
   if (!boucleActuelle) return;
-  const { sport, km, points } = boucleActuelle;
+  const { sport, distance, points } = boucleActuelle;
+  const km = Math.round(distance / 1000);
   const date = dateDuJour();
 
   // Nom affiché dans Garmin Connect, et nom du fichier téléchargé
@@ -418,6 +440,11 @@ boutonExporter.addEventListener('click', () => {
   lien.click();
   lien.remove();
   setTimeout(() => URL.revokeObjectURL(lien.href), 1000);
+
+  // Télécharger le GPX, c'est qu'on va faire la boucle : on la garde dans l'historique
+  if (!boucleActuelle.id) {
+    if (enregistrerParcours(boucleActuelle)) afficherMessage('Ajouté à « Mes parcours ».');
+  }
 });
 
 // --- Profil d'altitude ---
@@ -540,3 +567,180 @@ function dessinerProfil(coordonnees, distanceTotale) {
   // À la souris, le repère s'efface en quittant le profil ; au doigt, il reste visible
   svgProfil.onpointerleave = (e) => { if (e.pointerType === 'mouse') cacher(); };
 }
+
+// --- Historique : « Mes parcours » ---
+// Gardé dans le navigateur (localStorage). Une boucle y entre quand on télécharge son GPX.
+
+const CLE_HISTORIQUE = 'historique';
+const MAX_PARCOURS = 100; // au-delà, on oublie les plus anciens (sauf les favoris)
+const fenetreHistorique = document.getElementById('historique');
+const listeParcours = document.getElementById('liste-parcours');
+
+function lireHistorique() {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_HISTORIQUE) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function ecrireHistorique(liste) {
+  try {
+    localStorage.setItem(CLE_HISTORIQUE, JSON.stringify(liste));
+    return true;
+  } catch {
+    afficherMessage('Mémoire du navigateur pleine : supprime quelques parcours.', true);
+    return false;
+  }
+}
+
+// Ajoute la boucle à l'historique. Points arrondis (1 m, 1 m d'altitude) pour prendre moins de place.
+function enregistrerParcours(boucle) {
+  const parcours = {
+    id: Date.now(),
+    date: dateDuJour(),
+    sport: boucle.sport,
+    distance: Math.round(boucle.distance),
+    deniv: boucle.deniv,
+    depart: boucle.depart,
+    favori: false,
+    points: boucle.points.map(([lng, lat, alt]) =>
+      alt === undefined ? [+lng.toFixed(5), +lat.toFixed(5)] : [+lng.toFixed(5), +lat.toFixed(5), Math.round(alt)])
+  };
+  const liste = lireHistorique();
+  liste.unshift(parcours); // le plus récent en premier
+  while (liste.length > MAX_PARCOURS) {
+    const index = liste.map((p) => p.favori).lastIndexOf(false);
+    if (index === -1) break;
+    liste.splice(index, 1);
+  }
+  if (!ecrireHistorique(liste)) return false;
+  boucle.id = parcours.id;
+  return true;
+}
+
+// Part de la boucle (en distance) qui passe à moins de 40 m d'un parcours déjà fait.
+// Renvoie null s'il n'y a rien à comparer.
+function pourcentageDejaFait(points, idExclu) {
+  const anciens = lireHistorique().filter((p) => p.id !== idExclu);
+  if (anciens.length === 0) return null;
+
+  // Les points connus sont rangés dans des cases d'environ 50 m pour comparer vite
+  const TAILLE = 0.0005;
+  const cases = new Map();
+  const cleCase = (lat, lng) => `${Math.floor(lat / TAILLE)},${Math.floor(lng / TAILLE)}`;
+  for (const parcours of anciens) {
+    for (const [lng, lat] of parcours.points) {
+      const cle = cleCase(lat, lng);
+      if (!cases.has(cle)) cases.set(cle, []);
+      cases.get(cle).push(L.latLng(lat, lng));
+    }
+  }
+
+  // Un point est « connu » s'il y a un point ancien à moins de 40 m (case voisine comprise)
+  function estConnu(lat, lng) {
+    const ici = L.latLng(lat, lng);
+    const i = Math.floor(lat / TAILLE);
+    const j = Math.floor(lng / TAILLE);
+    for (let di = -1; di <= 1; di++) {
+      for (let dj = -1; dj <= 1; dj++) {
+        const voisins = cases.get(`${i + di},${j + dj}`);
+        if (voisins && voisins.some((p) => p.distanceTo(ici) < 40)) return true;
+      }
+    }
+    return false;
+  }
+
+  let total = 0;
+  let connu = 0;
+  for (let k = 1; k < points.length; k++) {
+    const [lng1, lat1] = points[k - 1];
+    const [lng2, lat2] = points[k];
+    const longueur = L.latLng(lat1, lng1).distanceTo(L.latLng(lat2, lng2));
+    total += longueur;
+    if (estConnu(lat2, lng2)) connu += longueur;
+  }
+  return total ? Math.round((connu / total) * 100) : null;
+}
+
+// Date 2026-12-18 -> 18/12/2026
+function dateLisible(date) {
+  return date.split('-').reverse().join('/');
+}
+
+function afficherHistorique() {
+  const liste = lireHistorique();
+  listeParcours.innerHTML = '';
+
+  if (liste.length === 0) {
+    const vide = document.createElement('li');
+    vide.className = 'vide';
+    vide.textContent = 'Aucun parcours pour l\'instant. Une boucle s\'ajoute ici quand tu télécharges son GPX.';
+    listeParcours.appendChild(vide);
+    return;
+  }
+
+  for (const parcours of liste) {
+    const li = document.createElement('li');
+
+    // Toucher le parcours l'affiche sur la carte
+    const ouvrir = document.createElement('button');
+    ouvrir.type = 'button';
+    ouvrir.className = 'parcours';
+    const titre = document.createElement('strong');
+    titre.textContent = `${SPORTS[parcours.sport].nom} · ${formaterKm(parcours.distance)} km · ${parcours.deniv} m D+`;
+    const details = document.createElement('span');
+    details.textContent = `${dateLisible(parcours.date)}${parcours.depart ? ` · ${parcours.depart}` : ''}`;
+    ouvrir.append(titre, details);
+    ouvrir.addEventListener('click', () => revoirParcours(parcours));
+
+    // Étoile : favori (jamais oublié automatiquement)
+    const etoile = document.createElement('button');
+    etoile.type = 'button';
+    etoile.className = 'bouton-icone' + (parcours.favori ? ' actif' : '');
+    etoile.setAttribute('aria-label', parcours.favori ? 'Retirer des favoris' : 'Ajouter aux favoris');
+    etoile.setAttribute('aria-pressed', parcours.favori);
+    etoile.innerHTML = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>';
+    etoile.addEventListener('click', () => {
+      const tous = lireHistorique();
+      const cible = tous.find((p) => p.id === parcours.id);
+      if (cible) cible.favori = !cible.favori;
+      ecrireHistorique(tous);
+      afficherHistorique();
+    });
+
+    // Corbeille : suppression, après confirmation
+    const corbeille = document.createElement('button');
+    corbeille.type = 'button';
+    corbeille.className = 'bouton-icone';
+    corbeille.setAttribute('aria-label', 'Supprimer ce parcours');
+    corbeille.innerHTML = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+    corbeille.addEventListener('click', () => {
+      if (!confirm('Supprimer ce parcours de l\'historique ?')) return;
+      ecrireHistorique(lireHistorique().filter((p) => p.id !== parcours.id));
+      if (boucleActuelle && boucleActuelle.id === parcours.id) boucleActuelle.id = null;
+      afficherHistorique();
+    });
+
+    li.append(ouvrir, etoile, corbeille);
+    listeParcours.appendChild(li);
+  }
+}
+
+// Réaffiche un parcours de l'historique, avec son sport et sa distance comme réglages
+function revoirParcours(parcours) {
+  fenetreHistorique.close();
+  const [lng, lat] = parcours.points[0];
+  deplacerDepart(L.latLng(lat, lng), parcours.depart);
+  document.querySelector(`input[name="sport"][value="${parcours.sport}"]`).checked = true;
+  curseurDistance.value = Math.round(parcours.distance / 1000);
+  afficherDistance();
+  afficherBoucle({ ...parcours });
+  afficherMessage(`Parcours du ${dateLisible(parcours.date)}.`);
+}
+
+document.getElementById('ouvrir-historique').addEventListener('click', () => {
+  viderAdresses();
+  afficherHistorique();
+  fenetreHistorique.showModal();
+});
