@@ -23,6 +23,7 @@ Problème à résoudre : l'utilisateur en a vite marre de refaire toujours la m�
 - Carte : Leaflet + tuiles OpenStreetMap.
 - Routage : commencer par OpenRouteService (mode boucle `round_trip` avec distance cible et graine pour varier). Tester aussi BRouter pour son profil gravel et comparer la qualité des parcours sur ses trajets habituels. Vérifier la documentation et les conditions d'usage à jour avant de coder.
 - OpenRouteService : adresse `https://api.heigit.org/openrouteservice` (l'ancienne `api.openrouteservice.org` est abandonnée). Offre gratuite : 2 000 calculs par jour, 40 par minute.
+- BRouter (gravel, par défaut) : `https://brouter.de/brouter`, sans clé, profil `gravel`, mode boucle `engineMode=4` avec `roundTripDistance` (un rayon, pas une distance : la boucle fait environ 4,5 fois le rayon, corrigé par un second appel si l'écart dépasse 15 %) et `roundTripStartDirection` pour varier. Choix du service gravel dans Réglages.
 - Clé d'API : saisie dans l'appli et gardée dans le `localStorage` du navigateur. Un fichier de config ignoré par git ne serait pas publié sur GitHub Pages.
 - Cache : à chaque mise à jour, augmenter le numéro `?v=` de `app.js` et `style.css` dans `index.html`, ainsi que la version affichée dans la fenêtre Réglages.
 - Export : fichier GPX généré côté navigateur.

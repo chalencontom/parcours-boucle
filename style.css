@@ -490,3 +490,35 @@ dialog::backdrop {
   fill: #e8a33d;
   stroke: #b8791a;
 }
+
+/* Choix du service pour le gravel, dans les réglages */
+.choix-moteur {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 12px;
+  border: 1px solid var(--bord);
+  border-radius: 12px;
+}
+
+.choix-moteur legend {
+  padding: 0 4px;
+  font-size: 0.9rem;
+  color: var(--texte-doux);
+}
+
+.choix-moteur label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.95rem;
+  color: var(--texte);
+}
+
+.choix-moteur input {
+  padding: 0;
+  margin: 0;
+  accent-color: var(--vert);
+}

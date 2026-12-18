@@ -16,6 +16,19 @@ const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions/';
 // Nom de la case du navigateur où la clé est gardée
 const CLE_STOCKAGE = 'ors-cle';
 
+// BRouter : service gratuit, sans clé, avec un vrai profil gravel
+// (chemins roulants, peu de circulation). Utilisé pour le gravel si choisi dans les réglages.
+const BROUTER_URL = 'https://brouter.de/brouter';
+const CLE_MOTEUR_GRAVEL = 'moteur-gravel'; // 'brouter' (par défaut) ou 'ors'
+const NOMS_MOTEURS = {
+  ors: '<a href="https://openrouteservice.org/">openrouteservice</a>',
+  brouter: '<a href="https://brouter.de/">BRouter</a>'
+};
+
+function moteurGravel() {
+  return localStorage.getItem(CLE_MOTEUR_GRAVEL) || 'brouter';
+}
+
 // Pour chaque sport : profil OpenRouteService et distance proposée par défaut.
 // Gravel : « cycling-regular » privilégie routes calmes et chemins roulants,
 // alors que « cycling-mountain » irait chercher des sentiers techniques.
@@ -206,6 +219,15 @@ function ouvrirReglages() {
 
 document.getElementById('ouvrir-reglages').addEventListener('click', ouvrirReglages);
 
+// Service utilisé pour le gravel, enregistré dès qu'on le change
+document.querySelectorAll('input[name="moteur-gravel"]').forEach((choix) => {
+  choix.checked = choix.value === moteurGravel();
+  choix.addEventListener('change', () => {
+    localStorage.setItem(CLE_MOTEUR_GRAVEL, choix.value);
+    remettreBoutonGenerer();
+  });
+});
+
 document.getElementById('enregistrer-cle').addEventListener('click', (e) => {
   const cle = champCle.value.trim();
   if (!cle) {
@@ -313,12 +335,60 @@ function formaterKm(metres) {
   return (metres / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 }
 
+// Demande une boucle gravel à BRouter. On lui donne un rayon (pas une distance) :
+// il place 4 points sur un arc autour du départ et relie le tout par des chemins.
+async function demanderBoucleBRouter({ position, distanceKm, direction }) {
+  // Une boucle fait environ 4,5 fois le rayon (estimation, corrigée ensuite si besoin)
+  let rayon = Math.round((distanceKm * 1000) / 4.5);
+  let boucle = await appelBRouter(position, rayon, direction);
+
+  // Trop loin de la distance voulue (plus de 15 %) : un second essai avec un rayon corrigé
+  const ecart = boucle.distance / (distanceKm * 1000);
+  if (ecart < 0.85 || ecart > 1.15) {
+    afficherMessage('Ajustement de la distance…');
+    rayon = Math.round(rayon / ecart);
+    boucle = await appelBRouter(position, rayon, direction);
+  }
+  return boucle;
+}
+
+async function appelBRouter(position, rayon, direction) {
+  const parametres = new URLSearchParams({
+    lonlats: `${position.lng.toFixed(6)},${position.lat.toFixed(6)}`, // longitude d'abord
+    profile: 'gravel',
+    alternativeidx: 0,
+    format: 'geojson',
+    engineMode: 4,               // mode « boucle »
+    roundTripDistance: rayon,    // rayon en mètres
+    roundTripStartDirection: direction, // direction de départ en degrés : change le tracé
+    roundTripPoints: 5
+  });
+
+  // BRouter peut être lent : on abandonne au bout de 60 secondes
+  const reponse = await fetch(`${BROUTER_URL}?${parametres}`, { signal: AbortSignal.timeout(60000) });
+  if (!reponse.ok) {
+    const texte = await reponse.text().catch(() => '');
+    if (/not mapped|island|no track/i.test(texte)) {
+      throw new Error('Aucune boucle trouvée depuis ce point. Déplace le départ sur une route ou un chemin.');
+    }
+    throw new Error(`BRouter n'a pas pu calculer la boucle (erreur ${reponse.status}). Réessaie.`);
+  }
+
+  const donnees = await reponse.json();
+  const trace = donnees.features[0];
+  return {
+    distance: Number(trace.properties['track-length']),            // en mètres
+    deniv: Math.round(Number(trace.properties['filtered ascend']) || 0), // D+ en mètres
+    points: trace.geometry.coordinates                               // [longitude, latitude, altitude]
+  };
+}
+
 // Affiche une boucle (nouvelle ou tirée de l'historique) : tracé, chiffres, profil
 function afficherBoucle(boucle) {
   if (traceBoucle) traceBoucle.remove();
   traceBoucle = L.polyline(boucle.points.map(([lng, lat]) => [lat, lng]), {
     color: COULEUR_TRACE, weight: 5, opacity: 0.85,
-    attribution: '&copy; <a href="https://openrouteservice.org/">openrouteservice</a>'
+    attribution: `&copy; ${NOMS_MOTEURS[boucle.moteur || 'ors']}`
   }).addTo(carte);
 
   document.getElementById('bilan-km').textContent = formaterKm(boucle.distance);
@@ -348,44 +418,57 @@ function afficherBoucle(boucle) {
 }
 
 boutonGenerer.addEventListener('click', async () => {
+  const sport = sportChoisi();
+  const distanceKm = Number(curseurDistance.value);
+  const moteur = sport === 'gravel' && moteurGravel() === 'brouter' ? 'brouter' : 'ors';
+
+  // La clé n'est utile que pour OpenRouteService
   const cle = localStorage.getItem(CLE_STOCKAGE);
-  if (!cle) {
+  if (moteur === 'ors' && !cle) {
     afficherMessage('Renseigne d\'abord ta clé OpenRouteService.', true);
     ouvrirReglages();
     return;
   }
 
-  const sport = sportChoisi();
-  const distanceKm = Number(curseurDistance.value);
-
   boutonGenerer.disabled = true;
-  afficherMessage('Calcul en cours…');
+  afficherMessage(moteur === 'brouter' ? 'Calcul en cours… (BRouter peut prendre quelques secondes)' : 'Calcul en cours…');
 
   try {
-    const donnees = await demanderBoucle({
-      cle,
-      profil: SPORTS[sport].profil,
-      position: depart.getLatLng(),
-      distanceKm,
-      graine: nouvelleGraine()
-    });
+    const graine = nouvelleGraine();
+    let resultat;
 
-    // Distance réelle (dans « summary ») et dénivelé positif (« ascent », à côté)
-    const infos = donnees.features[0].properties;
-    afficherBoucle({
-      sport,
-      distance: infos.summary.distance,
-      deniv: Math.round(infos.ascent ?? 0),
-      depart: nomDepart,
-      points: donnees.features[0].geometry.coordinates // [longitude, latitude, altitude]
-    });
+    if (moteur === 'brouter') {
+      resultat = await demanderBoucleBRouter({
+        position: depart.getLatLng(),
+        distanceKm,
+        direction: graine % 360 // la graine sert de direction de départ
+      });
+    } else {
+      const donnees = await demanderBoucle({
+        cle,
+        profil: SPORTS[sport].profil,
+        position: depart.getLatLng(),
+        distanceKm,
+        graine
+      });
+      // Distance réelle (dans « summary ») et dénivelé positif (« ascent », à côté)
+      const infos = donnees.features[0].properties;
+      resultat = {
+        distance: infos.summary.distance,
+        deniv: Math.round(infos.ascent ?? 0),
+        points: donnees.features[0].geometry.coordinates // [longitude, latitude, altitude]
+      };
+    }
+
+    afficherBoucle({ sport, moteur, depart: nomDepart, ...resultat });
     afficherMessage('');
     texteGenerer.textContent = 'Une autre boucle';
   } catch (erreur) {
-    // Erreur réseau (pas de connexion) ou erreur du service
-    const texte = erreur instanceof TypeError
-      ? 'Impossible de joindre OpenRouteService. Vérifie ta connexion.'
-      : erreur.message;
+    // Erreur réseau (pas de connexion), délai dépassé, ou erreur du service
+    const nom = moteur === 'brouter' ? 'BRouter' : 'OpenRouteService';
+    let texte = erreur.message;
+    if (erreur instanceof TypeError) texte = `Impossible de joindre ${nom}. Vérifie ta connexion.`;
+    if (erreur.name === 'TimeoutError') texte = `${nom} met trop de temps à répondre. Réessaie dans un moment.`;
     afficherMessage(texte, true);
   } finally {
     boutonGenerer.disabled = false;
@@ -603,6 +686,7 @@ function enregistrerParcours(boucle) {
     distance: Math.round(boucle.distance),
     deniv: boucle.deniv,
     depart: boucle.depart,
+    moteur: boucle.moteur,
     favori: false,
     points: boucle.points.map(([lng, lat, alt]) =>
       alt === undefined ? [+lng.toFixed(5), +lat.toFixed(5)] : [+lng.toFixed(5), +lat.toFixed(5), Math.round(alt)])
