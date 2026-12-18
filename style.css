@@ -522,3 +522,39 @@ dialog::backdrop {
   margin: 0;
   accent-color: var(--vert);
 }
+
+/* Options de terrain */
+.options-actives {
+  margin: -6px 0 0;
+  font-size: 0.85rem;
+  color: var(--vert);
+}
+
+.options-terrain .titre-sport {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texte-doux);
+}
+
+.options-terrain .titre-sport:first-of-type {
+  margin-top: 0;
+}
+
+/* La fenêtre des réglages défile si elle dépasse l'écran */
+dialog {
+  max-height: 90dvh;
+}
+
+/* Case à cocher à gauche, texte à côté (sur plusieurs lignes si besoin) */
+.options-terrain label {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.options-terrain input {
+  margin-top: 3px;
+  flex: none;
+}

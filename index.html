@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#1f5e3b">
   <title>Parcours – générateur de boucles</title>
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
-  <!-- « ?v=11 » : numéro de version, à augmenter à chaque mise à jour pour forcer le rechargement -->
-  <link rel="stylesheet" href="style.css?v=11">
+  <!-- « ?v=12 » : numéro de version, à augmenter à chaque mise à jour pour forcer le rechargement -->
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <!-- Carte en plein écran -->
@@ -40,6 +40,7 @@
       <label><input type="radio" name="sport" value="route"><span>Vélo route</span></label>
       <label><input type="radio" name="sport" value="gravel"><span>Gravel</span></label>
     </div>
+    <p id="options-actives" class="options-actives" hidden></p>
 
     <div class="distance">
       <label for="distance">Distance</label>
@@ -80,6 +81,10 @@
       <input id="cle" type="password" placeholder="Colle ta clé ici" autocomplete="off">
       <p id="etat-cle" class="aide"></p>
 
+      <fieldset class="choix-moteur options-terrain" id="options-terrain">
+        <legend>Terrain</legend>
+      </fieldset>
+
       <fieldset class="choix-moteur">
         <legend>Service pour le gravel</legend>
         <label><input type="radio" name="moteur-gravel" value="brouter"> BRouter <span class="aide">(profil gravel, sans clé)</span></label>
@@ -89,7 +94,7 @@
         <button value="annuler" class="secondaire">Fermer</button>
         <button id="enregistrer-cle" value="enregistrer" class="principal">Enregistrer</button>
       </div>
-      <p class="aide version">Version 11</p>
+      <p class="aide version">Version 12</p>
     </form>
   </dialog>
 
@@ -105,6 +110,6 @@
   </dialog>
 
   <script src="lib/leaflet/leaflet.js"></script>
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

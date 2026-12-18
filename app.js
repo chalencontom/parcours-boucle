@@ -38,6 +38,40 @@ const SPORTS = {
   gravel: { profil: 'cycling-regular', distance: 35, nom: 'Gravel', fichier: 'gravel' }
 };
 
+// Options de terrain proposées dans les réglages, pour chaque sport.
+// « ors » : réglage envoyé à OpenRouteService ; « brouter » : réglage du profil gravel de BRouter.
+const OPTIONS_TERRAIN = {
+  course: [
+    { id: 'verts', texte: 'Privilégier les espaces verts', court: 'espaces verts', ors: { green: 1 } },
+    { id: 'calme', texte: 'Privilégier les rues calmes', court: 'rues calmes', ors: { quiet: 1 } }
+  ],
+  route: [
+    { id: 'pentes', texte: 'Éviter les fortes pentes', court: 'pentes douces', ors: { steepness_difficulty: 0 } }
+  ],
+  gravel: [
+    { id: 'chemins', texte: 'Privilégier les chemins non goudronnés', court: 'chemins', brouter: 'prefer_unpaved_paths' },
+    { id: 'pentes', texte: 'Éviter les fortes pentes', court: 'pentes douces', brouter: 'avoid_steep_inclines', ors: { steepness_difficulty: 0 } },
+    { id: 'forets', texte: 'Préférer les forêts', court: 'forêts', brouter: 'prefer_forests' },
+    { id: 'villes', texte: 'Éviter les villes', court: 'hors des villes', brouter: 'avoid_towns' }
+  ]
+};
+const CLE_OPTIONS = 'options-terrain';
+
+// Options cochées, par sport : { gravel: { chemins: true }, ... }
+function lireOptions() {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_OPTIONS) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+// Liste des options actives pour un sport
+function optionsActives(sport) {
+  const cochees = lireOptions()[sport] || {};
+  return OPTIONS_TERRAIN[sport].filter((option) => cochees[option.id]);
+}
+
 const COULEUR_TRACE = '#d9480f';
 
 // --- Éléments de la page ---
@@ -219,6 +253,34 @@ function ouvrirReglages() {
 
 document.getElementById('ouvrir-reglages').addEventListener('click', ouvrirReglages);
 
+// Options de terrain : une case par option, rangées par sport, enregistrées dès qu'on coche
+function construireOptionsTerrain() {
+  const zone = document.getElementById('options-terrain');
+  const cochees = lireOptions();
+  for (const [sport, options] of Object.entries(OPTIONS_TERRAIN)) {
+    const titre = document.createElement('p');
+    titre.className = 'titre-sport';
+    titre.textContent = SPORTS[sport].nom;
+    zone.appendChild(titre);
+    for (const option of options) {
+      const label = document.createElement('label');
+      const caseACocher = document.createElement('input');
+      caseACocher.type = 'checkbox';
+      caseACocher.checked = Boolean(cochees[sport]?.[option.id]);
+      caseACocher.addEventListener('change', () => {
+        const toutes = lireOptions();
+        toutes[sport] = { ...toutes[sport], [option.id]: caseACocher.checked };
+        localStorage.setItem(CLE_OPTIONS, JSON.stringify(toutes));
+        afficherOptionsActives();
+        remettreBoutonGenerer();
+      });
+      label.append(caseACocher, ` ${option.texte}`);
+      zone.appendChild(label);
+    }
+  }
+}
+construireOptionsTerrain();
+
 // Service utilisé pour le gravel, enregistré dès qu'on le change
 document.querySelectorAll('input[name="moteur-gravel"]').forEach((choix) => {
   choix.checked = choix.value === moteurGravel();
@@ -247,6 +309,14 @@ function sportChoisi() {
   return document.querySelector('input[name="sport"]:checked').value;
 }
 
+// Petit rappel des options de terrain actives pour le sport choisi
+function afficherOptionsActives() {
+  const actives = optionsActives(sportChoisi());
+  const zone = document.getElementById('options-actives');
+  zone.hidden = actives.length === 0;
+  zone.textContent = `Terrain : ${actives.map((o) => o.court).join(', ')}`;
+}
+
 function afficherDistance() {
   valeurDistance.textContent = `${curseurDistance.value} km`;
 }
@@ -257,6 +327,7 @@ document.querySelectorAll('input[name="sport"]').forEach((choix) =>
     const sport = sportChoisi();
     curseurDistance.value = distancesChoisies[sport] ?? SPORTS[sport].distance;
     afficherDistance();
+    afficherOptionsActives();
     remettreBoutonGenerer();
   }));
 
@@ -289,7 +360,11 @@ function nouvelleGraine() {
 }
 
 // Demande une boucle à OpenRouteService et renvoie la réponse (format GeoJSON)
-async function demanderBoucle({ cle, profil, position, distanceKm, graine }) {
+async function demanderBoucle({ cle, profil, position, distanceKm, graine, options = [] }) {
+  // Préférences de terrain (espaces verts, rues calmes, pentes) ajoutées si cochées
+  const preferences = Object.assign({}, ...options.filter((o) => o.ors).map((o) => o.ors));
+  const reglagesProfil = Object.keys(preferences).length ? { profile_params: { weightings: preferences } } : {};
+
   const reponse = await fetch(`${ORS_URL}${profil}/geojson`, {
     method: 'POST',
     headers: {
@@ -306,7 +381,8 @@ async function demanderBoucle({ cle, profil, position, distanceKm, graine }) {
           length: distanceKm * 1000, // en mètres
           points: 5,                 // plus de points = boucle plus ronde
           seed: graine               // change le tracé
-        }
+        },
+        ...reglagesProfil
       }
     })
   });
@@ -337,22 +413,22 @@ function formaterKm(metres) {
 
 // Demande une boucle gravel à BRouter. On lui donne un rayon (pas une distance) :
 // il place 4 points sur un arc autour du départ et relie le tout par des chemins.
-async function demanderBoucleBRouter({ position, distanceKm, direction }) {
+async function demanderBoucleBRouter({ position, distanceKm, direction, options = [] }) {
   // Une boucle fait environ 4,5 fois le rayon (estimation, corrigée ensuite si besoin)
   let rayon = Math.round((distanceKm * 1000) / 4.5);
-  let boucle = await appelBRouter(position, rayon, direction);
+  let boucle = await appelBRouter(position, rayon, direction, options);
 
   // Trop loin de la distance voulue (plus de 15 %) : un second essai avec un rayon corrigé
   const ecart = boucle.distance / (distanceKm * 1000);
   if (ecart < 0.85 || ecart > 1.15) {
     afficherMessage('Ajustement de la distance…');
     rayon = Math.round(rayon / ecart);
-    boucle = await appelBRouter(position, rayon, direction);
+    boucle = await appelBRouter(position, rayon, direction, options);
   }
   return boucle;
 }
 
-async function appelBRouter(position, rayon, direction) {
+async function appelBRouter(position, rayon, direction, options) {
   const parametres = new URLSearchParams({
     lonlats: `${position.lng.toFixed(6)},${position.lat.toFixed(6)}`, // longitude d'abord
     profile: 'gravel',
@@ -363,6 +439,10 @@ async function appelBRouter(position, rayon, direction) {
     roundTripStartDirection: direction, // direction de départ en degrés : change le tracé
     roundTripPoints: 5
   });
+  // Options de terrain : réglages du profil gravel (1 = activé)
+  for (const option of options) {
+    if (option.brouter) parametres.set(`profile:${option.brouter}`, 1);
+  }
 
   // BRouter peut être lent : on abandonne au bout de 60 secondes
   const reponse = await fetch(`${BROUTER_URL}?${parametres}`, { signal: AbortSignal.timeout(60000) });
@@ -441,7 +521,8 @@ boutonGenerer.addEventListener('click', async () => {
       resultat = await demanderBoucleBRouter({
         position: depart.getLatLng(),
         distanceKm,
-        direction: graine % 360 // la graine sert de direction de départ
+        direction: graine % 360, // la graine sert de direction de départ
+        options: optionsActives(sport)
       });
     } else {
       const donnees = await demanderBoucle({
@@ -449,7 +530,8 @@ boutonGenerer.addEventListener('click', async () => {
         profil: SPORTS[sport].profil,
         position: depart.getLatLng(),
         distanceKm,
-        graine
+        graine,
+        options: optionsActives(sport)
       });
       // Distance réelle (dans « summary ») et dénivelé positif (« ascent », à côté)
       const infos = donnees.features[0].properties;
@@ -828,3 +910,6 @@ document.getElementById('ouvrir-historique').addEventListener('click', () => {
   afficherHistorique();
   fenetreHistorique.showModal();
 });
+
+// Au chargement : rappel des options de terrain du sport affiché
+afficherOptionsActives();
